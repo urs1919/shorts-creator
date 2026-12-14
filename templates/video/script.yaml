@@ -1,0 +1,36 @@
+id: __ID__
+# --- analytics labels (keep vocab consistent, see channel/channel.md) ---
+topic: ""            # physics | math | biology | history | tech | space | economics | psychology | geo | everyday
+format: ""           # myth-bust | how-it-works | scale | what-if | puzzle | number | comparison | history-moment
+hook_type: ""        # see docs/hooks.md: contradiction | impossible-visual | question | number-shock | challenge | stakes | wrong-answer
+cta: share           # share | subscribe | none  (docs/hooks.md: one relatable line after the payoff, only if it fits)
+look: toon           # toon | clay | lowpoly | neon  (see docs/kit-api.md)
+music: auto          # auto | none | <file in assets/music>
+# voice: {engine: piper, speed: 1.0}   # optional per-video override of channel/channel.yaml
+
+# Narration is German. Syntax: *betont*  {Anzeige|gesprochen}
+# Each segment = 1 short sentence = at least 1 camera cut. Fields: id, say, visual (what MOVES), pause/hold (s), captions: false
+segments:
+  - id: hook
+    visual: ""
+    say: ""
+  - id: s1
+    visual: ""
+    say: ""
+  - id: payoff
+    visual: ""
+    say: ""
+  - id: loop
+    visual: ""
+    say: ""
+
+sources:             # URLs backing every non-trivial claim
+  - 
+
+meta:
+  title: ""          # German, <= 60 chars, curiosity, no clickbait lie
+  description: |
+    
+  hashtags: [shorts]
+  tags: []
+youtube_id:

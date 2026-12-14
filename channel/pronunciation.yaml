@@ -1,0 +1,7 @@
+# Word -> how TTS should say it (applied to spoken text only; captions unchanged).
+# Add entries whenever the voice mispronounces something. Case-sensitive, whole words.
+NASA: Nasa
+CO2: C O zwei
+DNA: D N A
+km: Kilometer
+km/h: Kilometer pro Stunde

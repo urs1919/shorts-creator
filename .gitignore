@@ -1,0 +1,49 @@
+# --- Python / virtual environments (machine-specific, rebuilt by ./sk setup) ---
+.venv/
+venv/
+tts/chatterbox/.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+
+# --- Large downloaded models (re-downloaded by setup) ---
+tts/models/
+
+# --- Secrets (YouTube OAuth client + token) ---
+secrets/
+.env
+.env.*
+
+# --- Generated renders and outputs ---
+videos/*/build/
+ready/
+*.mp4
+*.mov
+*.blend1
+tts/chatterbox/test_out.wav
+models3d/.showcase_names
+models3d/.showcase/
+
+# --- Private channel analytics (raw pulls, CSV exports, reports) ---
+analytics/
+
+# --- User-supplied music (licensed, don't redistribute); keep the README ---
+assets/music/*
+!assets/music/README.md
+
+# --- OS / editor junk ---
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.log
+
+# --- Private channel data (kept locally, not published) ---
+channel/published.csv
+channel/ideas.md
+channel/learnings.md
+channel/description.md
+
+# --- Your videos (scripts, scenes, upload texts): private, they would link the repo to the channel ---
+videos/*
+!videos/README.md

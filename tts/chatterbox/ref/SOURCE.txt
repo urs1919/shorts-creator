@@ -1,0 +1,12 @@
+thorsten_ref.wav — German male reference voice for Chatterbox voice cloning
+
+Speaker:  Thorsten Müller (Thorsten-Voice), https://www.thorsten-voice.de
+Dataset:  Thorsten-Voice/TV-44kHz-Full (Hugging Face), subset TV-2022.10-Neutral
+          https://huggingface.co/datasets/Thorsten-Voice/TV-44kHz-Full
+License:  CC0 1.0 (public domain dedication) per the dataset card
+Clips (fetched individually via the HF dataset-viewer API, revision 2b61b98fa8f99abd1ce1587b4bf413d6ebc217d5):
+  train row 5: "als hauptlieferant gilt die konventionelle landwirtschaft mit phosphorhaltigen düngemitteln."
+  train row 9: "auch das kommissionspapier benennt diese technologie als besonders risikoträchtig."
+  (both: microphone "good_rodePodcaster", style neutral)
+Processing: concatenated with 0.4 s silence, +10 dB gain, resampled 44.1 kHz -> 24 kHz, mono 16-bit PCM.
+Duration: ~10.5 s. Downloaded 2026-12-13.
