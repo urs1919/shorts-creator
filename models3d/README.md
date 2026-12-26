@@ -74,6 +74,14 @@ Call with `k.model(name, loc=, size=, rot=, color=, **params)`.
 | faradaycube | floor center | a, n, wood, wire | walk-in wire cube of 1836, 4.1 edge, on glass feet, inside floor z=0.56 |
 | sparkmachine | floor center | brass, wood | 1830s plate electrical machine, brass ball at (2.35, 0, 2.0); pivot `plate` (spin rot Y) |
 | xmastree | base | color, h, seed | Christmas tree in a pot with baubles; pivots `lights_a/b`, `star` |
+| diver | feet | color, brass, tank | `hero` with glass bubble helmet, brass collar, air tank and helmet lamp (`Actor(k, model="diver")`), ~2.3 tall; pivots `helmet`, `lamp` (shines along local -Y) |
+| anglerfish | body center | color, belly, light | funny-scary anglerfish facing -Y, ~3.4 wide; pivots `jaw` (rot X, + = open, ~35), `lure`, `bulb` (glowing tip: parent a lamp with shadow off), `tail` (rot Z), `fin_l/r` (rot Y), `pupil_l/r` |
+| shipbow | ground under the stem | color, rust, deck, seed | rusty bow of a 1912 liner without markings, pointing -Y, 11 wide, 15 tall, 34 long; static, `k.join` it |
+| amphipod | feet | color, shell, lite | cute deep-sea amphipod facing -Y, ~1.6 long; pivots `head`, `pupil_l/r`, `ant_l/r`, `arm_l/r`; `lite=True` + `k.join` → crowds |
+| fish | center | color, stripe, fin | small reef fish facing -Y, ~1.2 long; pivot `tail`; `k.join` + `k.clone` = school |
+| spermwhale | body center | color, belly | sperm whale, nose -Y, ~16 long; pivots `tail` (rot X), `jaw` (rot X), `fin_l/r` |
+| jellyfish | bell rim center | color, core, arms | glowing jellyfish, radius 1, tentacles 3 long; `k.join`, then bake the scale (x, y wide / z flat) = pulse |
+| coral | base | color, kind (branch/tube/fan), seed | coral cluster ~1.2 tall; `k.join` + `k.clone`, `k.orient` it on walls |
 
 Rules for new generators: parts hang off **pivot empties** (never parent detail to a scaled mesh, it gets distorted);
 2–3 palette colors; secondary detail; `k.pattern` for surfaces; check with `./sk models`.

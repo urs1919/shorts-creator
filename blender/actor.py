@@ -14,9 +14,10 @@ class Actor:
     """Acting `hero` character: poses, looks, gasps, points and blinks."""
     ROT = ("head", "arm_l", "arm_r", "fore_l", "fore_r", "leg_l", "leg_r")
 
-    def __init__(self, k, loc=(0, 0, 0), size=1.0, rot=(0, 0, 0), parent=None, **kw):
+    def __init__(self, k, loc=(0, 0, 0), size=1.0, rot=(0, 0, 0), parent=None, model="hero", **kw):
+        """model: "hero" or a model built on it (e.g. "diver", "astronaut")."""
         self.k = k
-        self.r = k.model("hero", loc=loc, size=size, rot=rot, **kw)
+        self.r = k.model(model, loc=loc, size=size, rot=rot, **kw)
         if parent:
             self.r.parent = parent
         self.p = {n: k.part(self.r, n) for n in self.ROT + ("brow_l", "brow_r", "pupil_l", "pupil_r", "lid_l", "lid_r", "smile", "gasp", "finger_r")}

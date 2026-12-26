@@ -90,6 +90,20 @@ Crowds: set `obj.visible_shadow = False`, otherwise their shadows clutter the su
 Vortex/loop trick: use a period of `k.duration / n`, then the last frame flows into the first.
 `k.stage(kind="sky", color, horizon="#FF7E5F")` = gradient sky. Space stages scatter stars up to 380 units: keep other sets ≥ 600 away.
 
+## Underwater (`from water import Water`)
+Cheap depth haze (every material fades to the water color with distance), no volumetrics. No `k.stage` needed; keep sets ~500 apart.
+```python
+w = Water(k)                                             # first
+w.mood(t, up, mid, down, near, far, sun=2, sun_color="#D8F4FF", rim=1, world=0.4, ease="constant")   # at every set change; "linear" fades to the next mood
+w.surface(o)                                             # water surface seen from below
+w.rays(o, n, length, spread, y=(3, 12), strength=0.2, t0, t1)   # sun shafts (list, hide them at the cut)
+w.bubbles(lambda t: pos, t0, t1, n, spread, size)        # bubble trail; w.specks(o, n, box, t0, t1) = marine snow
+w.light("SPOT"|"POINT", color, [(t, watt, "constant")], loc, parent, shadow=)     # lamp with keyed energy
+w.additive(name, color, strength)                        # see-through light material (lamp beams)
+w.finish()                                               # LAST line of build()
+```
+For big sets that need no haze use near=200, far=900. `Actor(k, model="diver")` = the hero with a diving helmet.
+
 ## Looks (style)
 `look:` in script.yaml (default from `shortkit/style.py` DEFAULT_LOOK = `studio`, the channel style: keep it). Modules are in `blender/looks/`:
 `studio` (soft-lit designer toy, bloom, no outlines; the default) · `toon` (cel shading + ink outlines) · `clay` (soft toy/clay) · `lowpoly` (faceted) · `neon` (dark, glowing, bloom).

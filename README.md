@@ -4,8 +4,6 @@ A local production pipeline for a faceless German YouTube Shorts channel with fu
 You write a short script. Blender animates it, a local AI voice reads it, and the toolkit adds captions and
 assembles a ready-to-upload 1080×1920 video.
 
-![3D model library](models3d/showcase.jpg)
-
 ## How it works
 
 ```
