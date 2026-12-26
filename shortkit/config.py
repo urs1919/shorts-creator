@@ -18,16 +18,7 @@ CHANNEL = ROOT / "channel"
 ANALYTICS = ROOT / "analytics"
 SECRETS = ROOT / "secrets"
 TTS_MODELS = ROOT / "tts" / "models"
-CHATTERBOX_DIR = ROOT / "tts" / "chatterbox"
 IS_WIN = sys.platform == "win32"
-
-
-def venv_python(venv: Path) -> Path:
-    """Python inside a venv: bin/python on macOS/Linux, Scripts/python.exe on Windows."""
-    return venv / "Scripts" / "python.exe" if IS_WIN else venv / "bin" / "python"
-
-
-VENV_PY = venv_python(ROOT / ".venv")
 
 
 def _find_blender() -> str:

@@ -9,7 +9,7 @@ assembles a ready-to-upload 1080×1920 video.
 ## How it works
 
 ```
-script.yaml ──► voice (Chatterbox / Piper TTS + whisper alignment)
+script.yaml ──► voice (Supertonic TTS + whisper alignment)
                   │
 scene.py ─────► Blender (EEVEE, stylized looks) ──► frames
                   │
@@ -19,7 +19,7 @@ scene.py ─────► Blender (EEVEE, stylized looks) ──► frames
 - **`script.yaml`**: one German sentence per segment, plus the hook, sources and labels
 - **`scene.py`**: a `build(k)` function that uses the 3D kit (`docs/kit-api.md`) to place models, move the camera and show titles
 - **Models** are procedural generators in `models3d/generators/`. They take colors from the palette, so they restyle with each look (studio, toon, clay, lowpoly, neon).
-- **Voice** runs fully offline. Piper is the fast default. Chatterbox Multilingual (optional) clones the CC0 Thorsten voice and sounds more natural, but is slow without a GPU.
+- **Voice** runs fully offline. It uses Supertonic 3 (preset M1), at about real time on an M1.
 
 ## Quick start with Claude Code
 
@@ -39,7 +39,7 @@ You can also set everything up by hand, as described below.
 Works on macOS (developed on an M1 with 8 GB RAM) and on Windows/Linux PCs. An NVIDIA RTX card is used automatically.
 
 - [Blender](https://www.blender.org/) 5.x. It's found in its standard install location. Otherwise set `BLENDER_BIN` to the executable.
-- Python 3.12 for the toolkit, plus Python 3.11 for the Chatterbox voice (optional)
+- Python 3.12
 - `ffmpeg` and `ffprobe` on the PATH (macOS: `brew install ffmpeg`; Windows: `winget install Gyan.FFmpeg`)
 
 ## Setup on macOS / Linux
@@ -49,15 +49,11 @@ git clone <this-repo> && cd <repo>
 python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
-# Optional: Chatterbox voice (~5 GB RAM, own venv)
-python3.11 -m venv tts/chatterbox/.venv
-tts/chatterbox/.venv/bin/pip install chatterbox-tts==0.1.7
-
-./sk setup       # fonts, sound effects, Piper voice, whisper model (~1 min)
+./sk setup       # fonts, sound effects, Supertonic voice, whisper model (a few minutes)
 ```
 
 If `python3.12` isn't found, install it first (e.g. `brew install python@3.12`, or `pyenv install 3.12`).
-The toolkit uses the Piper voice by default. To use Chatterbox, set `engine: chatterbox` and `speed: 1.2` in `channel/channel.yaml`.
+The voice license requires telling viewers that the voice is machine-generated, so the build adds that line to every video description.
 
 ## Setup on Windows with an NVIDIA RTX card
 
@@ -67,26 +63,11 @@ Run these in PowerShell, from the repo folder:
 py -3.12 -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 
-# Chatterbox with CUDA: install the CUDA build of torch FIRST, then chatterbox.
-py -3.11 -m venv tts\chatterbox\.venv
-#   RTX 20/30/40 series:
-tts\chatterbox\.venv\Scripts\pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124
-tts\chatterbox\.venv\Scripts\pip install chatterbox-tts==0.1.7
-#   RTX 50 series (Blackwell) needs torch 2.7 or newer. After the two lines above, upgrade torch
-#   (pip warns about chatterbox's torch pin, which is fine):
-#   tts\chatterbox\.venv\Scripts\pip install torch==2.7.1 torchaudio==2.7.1 --index-url https://download.pytorch.org/whl/cu128
-
 .\sk.cmd setup
 .\sk.cmd help   # use .\sk.cmd wherever the docs say ./sk
 ```
 
-To check that the GPU is used, run:
-
-```powershell
-tts\chatterbox\.venv\Scripts\python -c "import torch; print(torch.cuda.get_device_name(0))"
-```
-
-`./sk voice` then logs `model loaded on cuda`. On a laptop with two GPUs, set `blender.exe` to "High performance" under
+On a laptop with two GPUs, set `blender.exe` to "High performance" under
 Windows Settings → System → Display → Graphics, so EEVEE renders on the RTX card.
 
 ### What uses the GPU
@@ -94,10 +75,9 @@ Windows Settings → System → Display → Graphics, so EEVEE renders on the RT
 | Step | macOS (M1) | PC with an RTX card |
 |---|---|---|
 | Blender render (EEVEE) | Apple GPU | RTX GPU, automatically |
-| Chatterbox voice | CPU (MPS was slower with 8 GB) | CUDA, automatically when torch has CUDA |
 | Whisper alignment | CPU | CUDA when the cuBLAS/cuDNN libraries are present, otherwise CPU (it's fast either way) |
 
-You can override these with environment variables: `SK_TTS_DEVICE=cpu|cuda|mps` and `SK_WHISPER_DEVICE=cpu|cuda`.
+You can override the Whisper device with an environment variable: `SK_WHISPER_DEVICE=cpu|cuda`.
 
 ## Make it yours (after setup)
 
@@ -153,12 +133,11 @@ Put royalty-free tracks in `assets/music/` (see its README). For YouTube analyti
 | `models3d/` | procedural model generators, the showcase and reusable sets |
 | `shortkit/` | CLI, TTS and alignment, captions, the render/assemble pipeline, analytics |
 | `assets/` | fonts, procedural sound effects, music (your own) |
-| `tts/` | Chatterbox wrapper, reference voice and voice samples |
+| `tts/` | voice and Whisper models (downloaded by setup, git-ignored) |
 | `templates/video/` | template for new videos |
 
 ## Credits and licenses
 
 - Code in this repository: [MIT](LICENSE). The third-party assets below keep their own licenses.
-- Reference voice: Thorsten Müller ([Thorsten-Voice](https://www.thorsten-voice.de)), CC0. See `tts/chatterbox/ref/SOURCE.txt`.
-- TTS: [Chatterbox](https://github.com/resemble-ai/chatterbox) (MIT) and [Piper](https://github.com/rhasspy/piper)
+- Voice: [Supertonic 3](https://github.com/supertone-oss-archive/supertonic) by Supertone Inc. (code: MIT, model: [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE)). The model isn't part of this repository; `./sk setup` downloads it. If you use it, its use restrictions apply to you: say that the voice is machine-generated, don't impersonate anyone, don't give medical advice (full list: Attachment A of the license).
 - Fonts: Bricolage Grotesque and IBM Plex Mono (SIL Open Font License 1.1). See `assets/fonts/README.md`.

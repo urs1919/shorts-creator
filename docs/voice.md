@@ -1,18 +1,22 @@
 # Voice (German TTS, free and local)
 
-| engine | quality | speed (M1) | use |
-|---|---|---|---|
-| `piper` (de_DE-thorsten-high) | clear, slightly robotic | ~instant | **default**, the channel voice, speed 1.05 |
-| `chatterbox` (Resemble AI Multilingual, MIT, clones the CC0 Thorsten voice) | more natural and expressive | ~15× real time at best (a 30 s Short takes ~8 min), 5 GB RAM; on the 8 GB Mac it has taken over an hour per sentence | optional, only if the user asks, speed 1.2 |
+The channel voice is **Supertonic 3, preset M1**: lively, reads German reliably, about real time on an M1 (a 30 s Short takes ~30 s, plus word
+alignment). Settings: `channel/channel.yaml`, or per video in script.yaml, e.g. `voice: {supertonic_speed: 1.15}`.
+Options: `supertonic_voice` (M1-M5, F1-F5), `supertonic_speed` (1.1; higher is faster), `supertonic_steps` (10), `speed` (post tempo, 1.0), `seed` (0).
+Changing a setting re-synthesizes all segments (cached by hash afterwards).
 
-Compare them: `tts/samples/piper_thorsten.wav` vs `tts/samples/chatterbox_thorsten.wav`.
+Don't change `voice:` in `channel.yaml` without need: finished videos would be re-voiced.
+Videos 009-012 were made with an older engine (Piper), which has been removed. Their full settings are frozen in `script.yaml`, so they rebuild from
+saved audio (`build/voice/`, keep it). To change their text, delete the `voice:` line: the whole video is then re-voiced with Supertonic.
 
-Switch engines channel-wide in `channel/channel.yaml` (`voice.engine`), or per video in script.yaml:
-```yaml
-voice: {engine: chatterbox, speed: 1.12, exaggeration: 0.5, cfg: 0.5, seed: 0}   # chatterbox talks ~30% slower than piper
-```
-Changing the engine re-synthesizes all segments (cached by hash afterwards). With Chatterbox, close other heavy apps and don't render in parallel.
-Chatterbox details and caveats: `tts/chatterbox/README.md`. It speaks sentence by sentence because of an early-stop bug; check for truncation by listening, or by looking at the segment durations in `build/timings.json`.
+## License rules (mandatory)
+The model license is OpenRAIL-M (`tts/models/supertonic-3/LICENSE`). Monetized videos are allowed, no fee, no credit needed. In return:
+- **Every video description says that the voice is machine-generated.** The build adds the German line automatically to `upload.txt` and
+  `ready/*.txt` (`VOICE_NOTICE` in `shortkit/pipeline.py`). Never remove it.
+- **No medical advice**, no imitation of real people, no harmful false information, nothing defamatory or discriminating (full list: Attachment A).
+- Don't put the model into the repo. Anyone who passes it on must include the license.
+
+The Supertonic project is archived (no more updates), so keep `tts/models/supertonic-3/`.
 
 ## Fixing pronunciation
 - One video: `{Anzeige|gesprochen}` in `say`, e.g. `{10^6|zehn hoch sechs}`.
@@ -20,10 +24,5 @@ Chatterbox details and caveats: `tts/chatterbox/README.md`. It speaks sentence b
 - Write numbers with more than 4 digits, years, and symbols as words in the spoken part.
 
 ## Speed / pacing
-Piper: `length_scale` (0.92 = slightly fast; lower is faster). Any engine: `speed` (post tempo, 1.05–1.1 is fine).
+Prefer `supertonic_speed` over `speed` (which only time-stretches the finished audio).
 Word timings come from faster-whisper (`small`, CPU) aligned onto the known script text, so captions are always spelled correctly.
-
-## Other voices
-More Piper German voices: `.venv/bin/python -m piper_tts.download_voices --download-dir tts/models de_DE-<name>`
-(e.g. `de_DE-thorsten_emotional-medium`, `de_DE-kerstin-low`, `de_DE-ramona-low`), then set `piper_model`.
-Chatterbox can clone any clean 6–15 s clip via `ref:`. Use only voices you have rights to (CC0 or your own).

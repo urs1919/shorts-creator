@@ -216,12 +216,24 @@ def upload_title(meta: dict) -> str:
     return title
 
 
+# Channel rule + Supertonic license: every description says that the voice is machine-generated.
+VOICE_NOTICE = "Hinweis: Die Stimme in diesem Video ist computergeneriert (KI)."
+
+
+def upload_description(meta: dict) -> str:
+    """meta.description + optional channel footer + the mandatory voice notice (added once)."""
+    foot = ROOT / "channel" / "upload_footer.txt"
+    parts = [(meta.get("description") or "").strip(), foot.read_text().strip() if foot.exists() else ""]
+    if not any(VOICE_NOTICE in p for p in parts):
+        parts.append(VOICE_NOTICE)
+    return "\n\n".join(p for p in parts if p)
+
+
 def write_upload(video_dir: Path):
     sc = load_script(video_dir)
     m = sc.get("meta") or {}
     tags = m.get("hashtags", [])
-    foot = ROOT / "channel" / "upload_footer.txt"
-    desc = m.get("description", "").strip() + ("\n\n" + foot.read_text().strip() if foot.exists() else "")
+    desc = upload_description(m)
     txt = (f"TITLE:\n{upload_title(m)}\n\nDESCRIPTION:\n{desc}\n\n"
            f"{' '.join('#' + t.lstrip('#') for t in tags)}\n\nTAGS:\n{', '.join(m.get('tags', []))}\n\n"
            f"AI DISCLOSURE (Studio > Details > 'Altered or synthetic content'): YES (synthetic voice)\n")

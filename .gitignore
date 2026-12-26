@@ -1,7 +1,6 @@
 # --- Python / virtual environments (machine-specific, rebuilt by ./sk setup) ---
 .venv/
 venv/
-tts/chatterbox/.venv/
 __pycache__/
 *.pyc
 *.egg-info/
@@ -20,7 +19,6 @@ ready/
 *.mp4
 *.mov
 *.blend1
-tts/chatterbox/test_out.wav
 models3d/.showcase_names
 models3d/.showcase/
 models3d/showcase_part.jpg

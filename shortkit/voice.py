@@ -1,8 +1,7 @@
 """TTS per segment -> processed, concatenated voice.wav -> word-level timings.json.
 
 Engines (set in channel/channel.yaml `voice:` or per video `voice:`):
-  piper       local, fast, CPU. Default model de_DE-thorsten-high.
-  chatterbox  local, more natural, slower. Runs in its own venv (tts/chatterbox).
+  supertonic  local, fast, CPU. The channel voice (preset M1).
 Segments are cached by hash: changing one line only re-synthesizes that line.
 """
 from __future__ import annotations
@@ -11,7 +10,6 @@ import hashlib
 import json
 import os
 import subprocess
-import wave
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -19,7 +17,7 @@ import numpy as np
 import soundfile as sf
 import yaml
 
-from .config import CHANNEL, CHATTERBOX_DIR, TTS_MODELS, venv_python
+from .config import CHANNEL, TTS_MODELS
 from .timeline import (DEFAULT_PAUSE, TAIL, Segment, Timeline, load_script, norm,
                        parse_say, tts_text)
 
@@ -35,39 +33,22 @@ def voice_settings(script: dict) -> dict:
 
 
 # ---------------------------------------------------------------- engines
-def _piper(jobs: list[tuple[str, Path]], cfg: dict):
-    from piper_tts import PiperVoice, SynthesisConfig
-    model = TTS_MODELS / f"{cfg.get('piper_model', 'de_DE-thorsten-high')}.onnx"
-    if not model.exists():
-        raise SystemExit(f"Piper model missing: {model}. Run `./sk setup`.")
-    voice = PiperVoice.load(str(model))
-    syn = SynthesisConfig(length_scale=cfg.get("length_scale", 0.92),
-                          noise_scale=cfg.get("noise_scale", 0.6),
-                          noise_w_scale=cfg.get("noise_w", 0.8))
+def _supertonic(jobs: list[tuple[str, Path]], cfg: dict):
+    # Defaults live here, not in channel.yaml: every channel.yaml key is part of the cache hash of ALL videos.
+    from supertonic import TTS
+    model = TTS_MODELS / "supertonic-3"
+    if not (model / "onnx").exists():
+        raise SystemExit(f"Supertonic model missing: {model}. Run `./sk setup`.")
+    tts = TTS(model_dir=model, auto_download=False)
+    style = tts.get_voice_style(voice_name=cfg.get("supertonic_voice", "M1"))
     for text, out in jobs:
-        with wave.open(str(out), "wb") as wf:
-            voice.synthesize_wav(text, wf, syn_config=syn)
+        np.random.seed(int(cfg.get("seed", 0)))   # the model starts from numpy noise: same text, same take
+        wav, _ = tts.synthesize(text, voice_style=style, lang="de", total_steps=int(cfg.get("supertonic_steps", 10)),
+                                speed=float(cfg.get("supertonic_speed", 1.1)))
+        sf.write(str(out), np.asarray(wav, dtype=np.float32).squeeze(), tts.sample_rate)
 
 
-def _chatterbox(jobs: list[tuple[str, Path]], cfg: dict):
-    py = venv_python(CHATTERBOX_DIR / ".venv")
-    if not py.exists():
-        raise SystemExit("Chatterbox not installed (tts/chatterbox/.venv). Use engine: piper.")
-    job = [{"text": t, "out": str(o)} for t, o in jobs]
-    jf = jobs[0][1].parent / "_chatterbox_job.json"
-    jf.write_text(json.dumps(job, ensure_ascii=False))
-    cmd = [str(py), str(CHATTERBOX_DIR / "synth.py"), "--batch", str(jf), "--lang", "de",
-           "--exaggeration", str(cfg.get("exaggeration", 0.5)), "--cfg", str(cfg.get("cfg", 0.5)),
-           "--seed", str(cfg.get("seed", 0)), "--pause", str(cfg.get("sentence_pause", 0.08)),
-           # auto = NVIDIA GPU (CUDA) if present, else CPU. Never Apple MPS: ~3x slower on the 8 GB M1.
-           "--device", os.environ.get("SK_TTS_DEVICE", cfg.get("device", "auto"))]
-    ref = cfg.get("ref", str(CHATTERBOX_DIR / "ref" / "thorsten_ref.wav"))
-    if ref and Path(ref).exists():
-        cmd += ["--ref", ref]
-    subprocess.run(cmd, check=True)
-
-
-ENGINES = {"piper": _piper, "chatterbox": _chatterbox}
+ENGINES = {"supertonic": _supertonic}
 
 
 def _process(raw: Path, out: Path, speed: float):
@@ -184,12 +165,7 @@ def build_voice(video_dir: Path, force=False) -> Timeline:
     video_dir = Path(video_dir)
     script = load_script(video_dir)
     cfg = voice_settings(script)
-    if cfg.get("engine") == "chatterbox" and not venv_python(CHATTERBOX_DIR / ".venv").exists():
-        print("  Chatterbox is not installed (tts/chatterbox/.venv), so Piper is used instead. "
-              "See README: Setup.")
-        # Chatterbox speaks slowly and needs speed ~1.2; Piper is already brisk.
-        cfg = {**cfg, "engine": "piper", "speed": cfg.get("piper_speed", 1.05)}
-    engine = cfg.get("engine", "piper")
+    engine = cfg.get("engine", "supertonic")
     speed = float(cfg.get("speed", 1.0))
     vdir = video_dir / "build" / "voice"
     vdir.mkdir(parents=True, exist_ok=True)
@@ -207,6 +183,9 @@ def build_voice(video_dir: Path, force=False) -> Timeline:
         plan.append((seg, units, text, raw, proc))
 
     todo = [(t, r) for _, _, t, r, p in plan if force or not p.exists()]
+    if todo and engine not in ENGINES:
+        raise SystemExit(f"Voice engine '{engine}' is no longer installed and {len(todo)} segment(s) have no saved audio. "
+                         "Delete the `voice:` line in this video's script.yaml to re-voice it with the channel voice.")
     if todo:
         print(f"  TTS ({engine}): {len(todo)} segment(s)")
         ENGINES[engine](todo, cfg)

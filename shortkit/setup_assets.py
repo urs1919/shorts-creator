@@ -2,7 +2,6 @@
 Idempotent: skips what already exists (use --force to rebuild)."""
 from __future__ import annotations
 
-import subprocess
 import sys
 import urllib.request
 
@@ -10,7 +9,7 @@ import numpy as np
 import soundfile as sf
 
 from . import style as S
-from .config import FONTS, SFX, TTS_MODELS, VENV_PY
+from .config import FONTS, SFX, TTS_MODELS
 
 GF = "https://github.com/google/fonts/raw/main/ofl"
 FONT_SOURCES = {
@@ -148,10 +147,10 @@ def sfx(force=False):
 # ---------------------------------------------------------------- models
 def models(force=False):
     TTS_MODELS.mkdir(parents=True, exist_ok=True)
-    if not (TTS_MODELS / "de_DE-thorsten-high.onnx").exists():
-        print("  download piper voice de_DE-thorsten-high")
-        subprocess.run([str(VENV_PY), "-m", "piper_tts.download_voices", "--download-dir", str(TTS_MODELS),
-                        "de_DE-thorsten-high"], check=True)
+    if not (TTS_MODELS / "supertonic-3" / "onnx").exists():
+        print("  download supertonic voice (~400 MB)")
+        from supertonic import TTS
+        TTS(model_dir=TTS_MODELS / "supertonic-3", auto_download=True)
     if not (TTS_MODELS / "whisper").exists():
         print("  download whisper 'small' for alignment")
         from faster_whisper import WhisperModel

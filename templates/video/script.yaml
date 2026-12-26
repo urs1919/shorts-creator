@@ -6,7 +6,7 @@ hook_type: ""        # see docs/hooks.md: contradiction | impossible-visual | qu
 cta: subscribe       # always subscribe (docs/hooks.md)
 look: studio         # channel style, keep it (others only if the user asks: toon | clay | lowpoly | neon)
 music: auto          # auto | none | <file in assets/music>
-# voice: {speed: 1.1}   # optional per-video override of channel/channel.yaml (default: Piper)
+# voice: {speed: 1.1}   # optional per-video override of channel/channel.yaml (default: Supertonic M1)
 
 # OPEN QUESTION (only the payoff answers it):
 # HOOK VARIANTS (3, mark the pick):
