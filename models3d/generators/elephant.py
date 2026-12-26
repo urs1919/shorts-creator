@@ -1,18 +1,20 @@
 """Cute cartoon elephant, ~1.6 tall, ~2.4 long. Origin at feet center, faces -Y (like person).
-Pivots: trunk_pivot (rotate around X to raise the trunk), ear_l/ear_r (flap around Z), tail_pivot.
+Pivots (k.part(root, name)): head (tilt), trunk_pivot (rotate around X to raise the trunk), ear_l/ear_r (flap around Z),
+tail_pivot, legs leg_fl/leg_fr/leg_bl/leg_br at hip height z=0.62 (l = -X side; lift: move up + rotate X).
 make(k, color='grey', ear='pink', tusk='white')"""
 
 
 def make(k, color="grey", ear="pink", tusk="white"):
     root = k.empty(name="elephant")
-    body = k.pattern(color, "white", kind="noise", scale=4.0, amount=0.12, seed=7)
+    body = color   # patterns posterize into blotches in toon: keep the skin clean
     k.add("sphere", body, loc=(0, 0.15, 0.95), size=(0.62, 0.95, 0.58), parent=root)
     for x in (-0.36, 0.36):
         for y in (-0.45, 0.72):
-            k.add("cylinder", color, loc=(x, y, 0.32), size=(0.19, 0.19, 0.34), parent=root)
-            k.add("cylinder", "paper", loc=(x, y - 0.02, 0.03), size=(0.2, 0.2, 0.035), parent=root)
+            leg = k.empty(loc=(x, y, 0.62), name=f"leg_{'f' if y < 0 else 'b'}{'l' if x < 0 else 'r'}", parent=root)
+            k.add("cylinder", color, loc=(0, 0, -0.30), size=(0.19, 0.19, 0.34), parent=leg)
+            k.add("cylinder", "paper", loc=(0, -0.02, -0.59), size=(0.2, 0.2, 0.035), parent=leg)
             for dx in (-0.09, 0, 0.09):      # toenails
-                k.add("sphere", "white", loc=(x + dx, y - 0.19, 0.06), size=0.045, parent=root, finish=False)
+                k.add("sphere", "white", loc=(dx, -0.19, -0.56), size=0.045, parent=leg, finish=False)
     head = k.empty(loc=(0, -0.85, 1.25), name="head", parent=root)
     k.add("sphere", color, loc=(0, 0, 0), size=(0.48, 0.44, 0.46), parent=head)
     for side, x in (("l", -0.42), ("r", 0.42)):

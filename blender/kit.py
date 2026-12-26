@@ -221,6 +221,32 @@ class Kit:
         """Unlit flat color (backgrounds, decals)."""
         return self.glow(color, 1.0)
 
+    def glass(self, color="sky", alpha=0.3):
+        """See-through look-shaded material (cockpit canopies, windows, jars). alpha = opacity 0..1.
+        Use with finish=False on k.add (no ink outline on the glass)."""
+        key = ("glass", self.col(color), alpha)
+        if key not in self._mats:
+            m, nt = new_mat(f"glass_{color}")
+            m.diffuse_color = (*hex_rgb(self.col(color)), alpha)
+            rgb = nt.nodes.new("ShaderNodeRGB")
+            rgb.outputs[0].default_value = (*hex_rgb(self.col(color)), 1)
+            shaded = self.look.shade(self, nt, rgb.outputs[0], "obj")
+            tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+            mix = nt.nodes.new("ShaderNodeMixShader")
+            mix.inputs[0].default_value = alpha
+            nt.links.new(tr.outputs[0], mix.inputs[1])
+            nt.links.new(shaded, mix.inputs[2])
+            output(nt, mix.outputs[0])
+            for attr, val in (("surface_render_method", "BLENDED"), ("blend_method", "BLEND"),
+                              ("use_backface_culling", False), ("show_transparent_back", True)):
+                if hasattr(m, attr):
+                    try:
+                        setattr(m, attr, val)
+                    except Exception:
+                        pass
+            self._mats[key] = m
+        return self._mats[key]
+
     def outline(self, obj, thickness):
         """Inverted-hull ink outline (used by toon look; available to all)."""
         if obj.type not in ("MESH", "CURVE", "FONT") or thickness <= 0:
@@ -271,8 +297,19 @@ class Kit:
               "ico": ops.primitive_ico_sphere_add, "cylinder": ops.primitive_cylinder_add,
               "cone": ops.primitive_cone_add, "torus": ops.primitive_torus_add,
               "plane": ops.primitive_plane_add}[kind]
-        fn(location=loc, rotation=[math.radians(a) for a in rot], **kw)
-        o = bpy.context.active_object
+        # the operator is slow in big scenes (~50 ms): run it once per shape, then copy the mesh data
+        key = (kind, tuple(sorted(kw.items())))
+        cache = self.__dict__.setdefault("_prims", {})
+        if key not in cache:
+            fn(**kw)
+            tmp = bpy.context.active_object
+            cache[key] = tmp.data.copy()
+            cache[key].use_fake_user = True
+            bpy.data.objects.remove(tmp, do_unlink=True)
+        o = bpy.data.objects.new(kind.capitalize(), cache[key].copy())
+        bpy.context.scene.collection.objects.link(o)
+        o.location = loc
+        o.rotation_euler = [math.radians(a) for a in rot]
         if name:
             o.name = name
         o.scale = (size,) * 3 if isinstance(size, (int, float)) else size
@@ -404,11 +441,248 @@ class Kit:
                 o.data.materials.append(self.mat(h))
         self.look.finish(self, o, "mesh", 1.0)
 
+    # ================================================================ crowds, paths, effects
+    def tube(self, pts, r=0.05, color="ink", parent=None, sides=8, finish=False, smooth=0):
+        """Smooth tube through points. r = radius or one radius per point (handles, smiles, cracks, wires).
+        smooth = extra points per span (rounded curve through the points)."""
+        pts = [_vec(p) for p in pts]
+        if smooth:
+            q = [pts[0] * 2 - pts[1]] + pts + [pts[-1] * 2 - pts[-2]]
+            out = []
+            for i in range(1, len(q) - 2):
+                a, b, c, d = q[i - 1:i + 3]
+                for j in range(smooth + 1):
+                    u = j / (smooth + 1)
+                    out.append(0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u ** 3))
+            if not isinstance(r, (int, float)):
+                r = [r[i] + (r[i + 1] - r[i]) * j / (smooth + 1) for i in range(len(r) - 1) for j in range(smooth + 1)] + [r[-1]]
+            pts = out + [pts[-1]]
+        n = len(pts)
+        rs = [r] * n if isinstance(r, (int, float)) else list(r)
+        verts, faces = [], []
+        up = None
+        for i, p in enumerate(pts):
+            d = (pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]).normalized()
+            if up is None:
+                up = d.orthogonal().normalized()
+            up = (up - d * up.dot(d)).normalized()
+            sd = d.cross(up)
+            for j in range(sides):
+                a = 2 * math.pi * j / sides
+                verts.append(p + (up * math.cos(a) + sd * math.sin(a)) * rs[i])
+        for i in range(n - 1):
+            for j in range(sides):
+                a, b = i * sides + j, i * sides + (j + 1) % sides
+                faces.append((a, b, b + sides, a + sides))
+        faces += [tuple(range(sides - 1, -1, -1)), tuple(range((n - 1) * sides, n * sides))]
+        o = self.mesh(verts, faces, color, name="tube", parent=parent, finish=finish)
+        for poly in o.data.polygons:
+            poly.use_smooth = len(poly.vertices) == 4
+        return o
+
+    def join(self, root):
+        """Merge a static model into ONE mesh object (keeps materials, drops pivots): fast to render and clone."""
+        import bmesh
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        inv = root.matrix_world.inverted()
+        bm, mats = bmesh.new(), []
+        objs = [root] + list(root.children_recursive)
+        for o in objs:
+            if o.type not in ("MESH", "FONT", "CURVE"):
+                continue
+            me = bpy.data.meshes.new_from_object(o.evaluated_get(dg), depsgraph=dg)
+            me.transform(inv @ o.matrix_world)
+            slots = [s.material for s in o.material_slots] or [None]
+            idx = []
+            for m in slots:
+                if m not in mats:
+                    mats.append(m)
+                idx.append(mats.index(m))
+            for poly in me.polygons:
+                poly.material_index = idx[min(poly.material_index, len(idx) - 1)]
+            bm.from_mesh(me)
+            bpy.data.meshes.remove(me)
+        me = bpy.data.meshes.new(root.name + "_joined")
+        bm.to_mesh(me)
+        bm.free()
+        for m in mats:
+            me.materials.append(m)
+        out = bpy.data.objects.new(root.name + "_joined", me)
+        out.matrix_world = root.matrix_world.copy()
+        bpy.context.scene.collection.objects.link(out)
+        for o in reversed(objs):
+            bpy.data.objects.remove(o, do_unlink=True)
+        return out
+
+    def clone(self, obj, loc=(0, 0, 0), size=1.0, rot=(0, 0, 0), parent=None):
+        """Linked copy of a single mesh object (see join): hundreds of clones cost almost no memory."""
+        o = bpy.data.objects.new(obj.name, obj.data)
+        bpy.context.scene.collection.objects.link(o)
+        o.location, o.scale = loc, (size,) * 3 if isinstance(size, (int, float)) else size
+        o.rotation_euler = [math.radians(a) for a in rot]
+        if parent:
+            o.parent = parent
+        return o
+
+    def bake(self, obj, t0, t1, fn, step=1, hide_before=False, hide_after=False):
+        """Free-form motion: fn(t) -> (loc, rot_deg, scale), sampled every `step` frames from t0 to t1 and held after.
+        Any item may be None (not animated). For orbits, vortices, springs, physics."""
+        obj.rotation_mode = "XYZ"
+        f0, f1 = self.f(t0), max(self.f(t0) + 1, self.f(t1))
+        frs = list(range(f0, f1, step)) + [f1]
+        rows = [fn((fr - 1) / self.fps) for fr in frs]
+        chans = []
+        for ci, path in enumerate(("location", "rotation_euler", "scale")):
+            if rows[0][ci] is None:
+                continue
+            vals = []
+            for r in rows:
+                v = r[ci]
+                if isinstance(v, (int, float)):
+                    v = (v,) * 3
+                vals.append([math.radians(x) for x in v] if ci == 1 else [x if ci != 2 else max(x, HIDDEN) for x in v])
+            chans.append((path, vals))
+        if (hide_before or hide_after) and not any(p == "scale" for p, _ in chans):
+            chans.append(("scale", [self._scale(obj)] * len(rows)))
+        for path, vals in chans:
+            fx, vv = list(frs), [list(v) for v in vals]
+            ip = [1] * (len(fx) - 1) + [0]
+            if path == "scale" and hide_before and f0 > 1:
+                fx, vv, ip = [min(1, f0 - 1), f0 - 1] + fx, [[HIDDEN] * 3] * 2 + vv, [0, 0] + ip
+                if fx[0] == fx[1]:
+                    fx, vv, ip = fx[1:], vv[1:], ip[1:]
+            if path == "scale" and hide_after:
+                fx, vv, ip = fx + [f1 + 1], vv + [[HIDDEN] * 3], ip + [0]
+            old = {i: self._fcurve(obj, path, i) for i in range(3)}
+            if any(old.values()):                       # append to existing animation
+                for fr, v, i_ in zip(fx, vv, ip):
+                    setattr(obj, path, v)
+                    obj.keyframe_insert(path, frame=fr)
+                    self._ease_at(obj, fr, "linear" if i_ else "constant")
+                continue
+            setattr(obj, path, vv[0])
+            obj.keyframe_insert(path, frame=fx[0])
+            for i in range(3):
+                fc = self._fcurve(obj, path, i)
+                kps = fc.keyframe_points
+                kps.add(len(fx) - len(kps))
+                co = [0.0] * (2 * len(fx))
+                co[0::2], co[1::2] = [float(x) for x in fx], [v[i] for v in vv]
+                kps.foreach_set("co", co)
+                for kp, i_ in zip(kps, ip):
+                    kp.interpolation = "LINEAR" if i_ else "CONSTANT"
+                fc.update()
+        return obj
+
+    def fly(self, obj, t0, t1, vel, spin=(0, 0, 0), gravity=9.8, floor=None, bounce=0.35, loc=None, rest=0.0,
+            hide_before=False, hide_after=False, step=1):
+        """Ballistic physics: starts at loc with vel (units/s) and spin (deg/s); bounces and settles on z = floor + rest."""
+        p, v = Vector(loc if loc is not None else obj.location), _vec(vel).copy()
+        r = [math.degrees(a) for a in obj.rotation_euler]
+        sp, dt, path = list(spin), 1 / (self.fps * 4), []
+        t = t0
+        while t <= t1 + 2 / self.fps:
+            path.append((tuple(p), tuple(r)))
+            for _ in range(4):
+                v.z -= gravity * dt
+                p += v * dt
+                r = [a + b * dt for a, b in zip(r, sp)]
+                if floor is not None and p.z < floor + rest and v.z < 0:
+                    p.z = floor + rest
+                    v = Vector((v.x * 0.55, v.y * 0.55, -v.z * bounce if v.z < -0.8 else 0))
+                    sp = [a * 0.4 for a in sp]
+            t += 1 / self.fps
+
+        def fn(tt):
+            a = path[min(len(path) - 1, max(0, int(round((tt - t0) * self.fps))))]
+            return a[0], a[1], None
+        return self.bake(obj, t0, t1, fn, step=step, hide_before=hide_before, hide_after=hide_after)
+
+    def dissolve(self, root, t0, t1, z0, z1, keep="below", edge="sky", edge_width=0.05, strength=6.0):
+        """Scan-line reveal: a horizontal cut travels from world z0 to z1; only the part below/above it is visible.
+        Run it with keep="below" on one object and keep="above" on another to transform one into the other."""
+        done = {}
+        for o in [root] + list(root.children_recursive):
+            if o.type != "MESH":
+                continue
+            for slot in o.material_slots:
+                src = slot.material
+                if src is None:
+                    continue
+                if src.name not in done:
+                    m = src.copy()
+                    nt = m.node_tree
+                    out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+                    shader = out.inputs[0].links[0].from_socket
+                    geo, sep = nt.nodes.new("ShaderNodeNewGeometry"), nt.nodes.new("ShaderNodeSeparateXYZ")
+                    nt.links.new(geo.outputs["Position"], sep.inputs[0])
+                    val = nt.nodes.new("ShaderNodeValue")
+                    for t, z in ((t0, z0), (t1, z1)):
+                        val.outputs[0].default_value = z
+                        val.outputs[0].keyframe_insert("default_value", frame=self.f(t))
+
+                    def math_node(op, a, b):
+                        n = nt.nodes.new("ShaderNodeMath")
+                        n.operation = op
+                        for i, x in enumerate((a, b)):
+                            if isinstance(x, (int, float)):
+                                n.inputs[i].default_value = x
+                            else:
+                                nt.links.new(x, n.inputs[i])
+                        return n.outputs[0]
+                    d = math_node("SUBTRACT", val.outputs[0], sep.outputs["Z"])     # > 0 below the cut
+                    if keep == "above":
+                        d = math_node("MULTIPLY", d, -1.0)
+                    hot, vis = math_node("LESS_THAN", d, edge_width), math_node("GREATER_THAN", d, 0.0)
+                    em = nt.nodes.new("ShaderNodeEmission")
+                    em.inputs[0].default_value = (*hex_rgb(self.col(edge)), 1)
+                    em.inputs[1].default_value = strength
+                    m1, m2 = nt.nodes.new("ShaderNodeMixShader"), nt.nodes.new("ShaderNodeMixShader")
+                    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+                    nt.links.new(hot, m1.inputs[0])
+                    nt.links.new(shader, m1.inputs[1])
+                    nt.links.new(em.outputs[0], m1.inputs[2])
+                    nt.links.new(vis, m2.inputs[0])
+                    nt.links.new(tr.outputs[0], m2.inputs[1])
+                    nt.links.new(m1.outputs[0], m2.inputs[2])
+                    nt.links.new(m2.outputs[0], out.inputs[0])
+                    done[src.name] = m
+                slot.link = "OBJECT"
+                slot.material = done[src.name]
+        self._event(t0, "dissolve")
+        return root
+
+    def points(self, mesh_obj, n=1200, size=0.02, color="sky", strength=5.0, seed=1):
+        """Point-cloud ghost of a mesh object (from join): n tiny glowing crystals on its surface, as one object."""
+        rnd = random.Random(seed)
+        me = mesh_obj.data
+        polys = list(me.polygons)
+        pick = rnd.choices(polys, weights=[p.area for p in polys], k=n)
+        verts, faces = [], []
+        for p in pick:
+            vs = [me.vertices[i].co for i in p.vertices]
+            if len(vs) == 4:
+                u, w = rnd.random(), rnd.random()
+                c = vs[0].lerp(vs[1], u).lerp(vs[3].lerp(vs[2], u), w)
+            else:
+                j, u = rnd.randrange(1, len(vs) - 1), math.sqrt(rnd.random())
+                c = vs[0].lerp(vs[j].lerp(vs[j + 1], rnd.random()), u)
+            s, b = size * rnd.uniform(0.6, 1.3), len(verts)
+            verts += [c + Vector(d) * s for d in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))]
+            faces += [(b + a, b + c_, b + d) for a, c_, d in ((0, 2, 4), (2, 1, 4), (1, 3, 4), (3, 0, 4),
+                                                             (2, 0, 5), (1, 2, 5), (3, 1, 5), (0, 3, 5))]
+        o = self.mesh(verts, faces, self.glow(color, strength), name="points", finish=False)
+        o.matrix_world = mesh_obj.matrix_world.copy()
+        o.visible_shadow = False
+        return o
+
     # ================================================================ stages
-    def stage(self, origin=(0, 0, 0), kind="cyc", color="blue", size=1.0):
+    def stage(self, origin=(0, 0, 0), kind="cyc", color="blue", size=1.0, horizon=None):
         """Backdrop set at origin. kind: cyc (studio floor + curved wall behind, takes shadows),
         sky (flat colored dome), space (dark dome + stars). Build distant sets for different
-        scales and cut between them with shots. Returns handle; handle.color(t, c) snaps color."""
+        scales and cut between them with shots. Returns handle; handle.color(t, c) snaps color.
+        horizon (sky only): second color at the horizon, blending up into `color`."""
         o = Vector(origin)
         st = _Stage(self, o)
         rad = (130 if kind == "cyc" else 200) * size
@@ -463,6 +737,18 @@ class Kit:
             rgb = nt.nodes.new("ShaderNodeRGB")
             rgb.outputs[0].default_value = (*hex_rgb(dome_col), 1)
             nt.links.new(rgb.outputs[0], e.inputs[0])
+            if horizon:
+                tc, sep = nt.nodes.new("ShaderNodeTexCoord"), nt.nodes.new("ShaderNodeSeparateXYZ")
+                mr, mx = nt.nodes.new("ShaderNodeMapRange"), nt.nodes.new("ShaderNodeMix")
+                mr.interpolation_type = "SMOOTHSTEP"
+                mr.inputs["From Min"].default_value, mr.inputs["From Max"].default_value = 0.49, 0.70
+                mx.data_type = "RGBA"
+                mx.inputs[6].default_value = (*hex_rgb(self.col(horizon)), 1)
+                nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+                nt.links.new(sep.outputs["Z"], mr.inputs["Value"])
+                nt.links.new(mr.outputs["Result"], mx.inputs[0])
+                nt.links.new(rgb.outputs[0], mx.inputs[7])
+                nt.links.new(mx.outputs[2], e.inputs[0])
             output(nt, e.outputs[0])
             dome.data.materials.append(m)
             dome.visible_shadow = False
@@ -692,6 +978,36 @@ class Kit:
             self.key(obj, t0 + i * period / 2, loc=base + Vector((0, 0, amp if i % 2 else 0)), ease="sine")
         return obj
 
+    def part(self, root, name):
+        """Named pivot/part of a model (e.g. 'arm_l', 'leg_fl'), ignoring Blender's .001 suffixes."""
+        for o in [root] + list(root.children_recursive):
+            if o.name == name or o.name.split(".")[0] == name:
+                return o
+        raise KeyError(f"{root.name} has no part '{name}'")
+
+    def ripple(self, t, loc, radius=6.0, color="yellow", dur=1.6, width=0.08, strength=3.0, sfx=None):
+        """Glowing ring that expands flat on the ground from loc (sound/seismic waves, impacts),
+        then sinks into the ground and disappears. width = tube radius at full size."""
+        loc = _vec(loc)
+        bpy.ops.mesh.primitive_torus_add(location=loc, major_radius=1.0, minor_radius=width / radius,
+                                         major_segments=72, minor_segments=8)
+        o = bpy.context.active_object
+        for p in o.data.polygons:
+            p.use_smooth = True
+        o.data.materials.append(self.glow(color, strength))
+        o.visible_shadow = False
+        r0 = radius * 0.04
+        if t > 0:
+            self.key(o, 0, scale=HIDDEN, ease="constant")
+            self.key(o, t - 1 / self.fps, scale=HIDDEN, ease="constant")
+        self.key(o, t, scale=r0, loc=loc, ease="out")
+        self.key(o, t + dur * 0.6, loc=loc, ease="in")
+        self.key(o, t + dur, scale=radius, loc=loc - Vector((0, 0, width * 2.5)), ease="constant")
+        self.key(o, t + dur + 1 / self.fps, scale=HIDDEN, ease="constant")
+        self.sfx(sfx, t, -8)
+        self._event(t, "ripple")
+        return o
+
     def burst(self, t, loc, n=16, colors=("yellow", "red", "blue", "green"), size=0.09, radius=2.0, sfx="pop"):
         """Confetti burst at loc."""
         rnd = random.Random(int(t * 1000))
@@ -705,6 +1021,142 @@ class Kit:
             self.key(c, t + 0.75, scale=HIDDEN, loc=loc + d * 1.2 + Vector((0, 0, -0.6)), ease="constant")
         self.sfx(sfx, t)
         self._event(t, "burst")
+
+    def firework(self, t, loc, radius=5.0, color="yellow", n=70, dur=1.7, strength=5.0, rocket=0.0, sfx=True, seed=None):
+        """Firework shell exploding at time t: n glowing streaks in ONE mesh (shape keys), cheap enough for dozens.
+        rocket = height of the rising spark before it (0 = none). t may be negative (already open at frame 0)."""
+        rnd = random.Random(int(abs(t) * 1000) + int(radius * 10) if seed is None else seed)
+        verts, faces, ends = [], [], []
+        for i in range(n):
+            z = 1 - 2 * (i + 0.5) / n
+            a = i * 2.39996
+            d = Vector((math.sqrt(1 - z * z) * math.cos(a), math.sqrt(1 - z * z) * math.sin(a), z))
+            rr = radius * rnd.uniform(0.82, 1.05)
+            side = d.orthogonal().normalized()
+            up = d.cross(side)
+            w = radius * 0.02
+            b = len(verts)
+            tip = d * rr
+            verts += [d * rr * 0.45] + [d * rr * 0.93 + (side * math.cos(q) + up * math.sin(q)) * w for q in (0, 2.094, 4.189)] + [tip]
+            faces += [(b, b + 1, b + 2), (b, b + 2, b + 3), (b, b + 3, b + 1), (b + 4, b + 2, b + 1), (b + 4, b + 3, b + 2), (b + 4, b + 1, b + 3)]
+            ends += [tip * 1.08 + Vector((0, 0, -0.22 * radius))] * 5
+        o = self.mesh(verts, faces, self.glow(color, strength), loc=loc, name="firework", finish=False)
+        o.visible_shadow = False
+        o.shape_key_add(name="open", from_mix=False)
+        shut, gone = o.shape_key_add(name="shut", from_mix=False), o.shape_key_add(name="gone", from_mix=False)
+        for i, v in enumerate(verts):
+            shut.data[i].co = Vector(v) * 0.02
+            gone.data[i].co = ends[i]
+        fps = self.fps
+        for kb, keys in ((shut, ((0, 1.0), (0.12, 0.42), (0.3, 0.14), (0.6, 0.0))), (gone, ((0.35, 0.0), (dur, 1.0)))):
+            for dt, val in keys:
+                kb.value = val
+                kb.keyframe_insert("value", frame=1 + (t + dt) * fps)
+        if t > 0:
+            self.key(o, 0, scale=HIDDEN, ease="constant")
+        self.key(o, t, scale=1, ease="constant")
+        self.key(o, t + dur, scale=HIDDEN, ease="constant")
+        if rocket and t > 0.5:
+            s = self.add("sphere", self.glow(color, strength), loc=loc, size=1, finish=False, segments=8, ring_count=6)
+            s.visible_shadow = False
+            x, y, z = loc
+            self.bake(s, t - 0.5, t, lambda q: ((x, y, z - rocket * max(0.0, (t - q) / 0.5) ** 1.6), None, (radius * 0.014, radius * 0.014, radius * 0.07)),
+                      hide_before=True, hide_after=True)
+        if sfx and t >= 0:
+            self.sfx("thud", t, -4)
+        if t >= 0:
+            self._event(t, "firework")
+        return o
+
+    def bolt(self, p0, p1, t0, t1, r=0.06, color="#A9C8FF", branches=5, jag=0.09, variants=3, grow=0.07, energy=3000,
+             seed=0, sfx=True, flick=3):
+        """Lightning from p0 to p1, visible t0..t1: jagged white core + colored halo + branches. Swaps between `variants` shapes every
+        `flick` frames, shoots down within `grow` s, lights the set with a flash (energy = watts, 0 = no lamp)."""
+        a, b = _vec(p0), _vec(p1)
+        rnd = random.Random(seed * 7919 + 13)
+        ln = (b - a).length
+        halo = self._mats.get(("halo", color))
+        if halo is None:
+            halo, nt = new_mat("bolt_halo")
+            e, tr, mx = (nt.nodes.new(n) for n in ("ShaderNodeEmission", "ShaderNodeBsdfTransparent", "ShaderNodeMixShader"))
+            e.inputs[0].default_value, e.inputs[1].default_value = (*hex_rgb(self.col(color)), 1), 2.5
+            mx.inputs[0].default_value = 0.22
+            nt.links.new(tr.outputs[0], mx.inputs[1])
+            nt.links.new(e.outputs[0], mx.inputs[2])
+            output(nt, mx.outputs[0])
+            halo.surface_render_method = "BLENDED"
+            self._mats[("halo", color)] = halo
+        core = self.glow("#F4F8FF", 9.0)
+
+        def path(p, q, depth, amp):
+            pts = [p, q]
+            for _ in range(depth):
+                out = [pts[0]]
+                for u, w in zip(pts, pts[1:]):
+                    d = w - u
+                    side = Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1)))
+                    side -= d * (side.dot(d) / max(d.length_squared, 1e-9))
+                    out += [(u + w) / 2 + side.normalized() * d.length * amp * 2 * rnd.uniform(0.4, 1.2), w]
+                pts = out
+            return pts
+        depth = 5 if ln > 12 else 4 if ln > 2.5 else 3
+        objs = []
+        for i in range(variants):
+            g = self.empty(loc=a, name="bolt")
+            main = path(Vector(), b - a, depth, jag)
+            lines = [(main, r)]
+            for _ in range(branches):
+                j = rnd.randrange(len(main) // 8, max(len(main) // 8 + 1, len(main) * 3 // 4))
+                d = (b - a).normalized() * rnd.uniform(0.5, 1) + Vector((rnd.uniform(-1, 1), rnd.uniform(-0.5, 0.5), rnd.uniform(-0.2, 0.3)))
+                lines.append((path(main[j], main[j] + d.normalized() * ln * rnd.uniform(0.12, 0.3), depth - 1, jag), r * 0.45))
+            for pts, rr in lines:
+                n, tap = len(pts), rr < r
+                rs = [rr * (1 - 0.9 * j / (n - 1)) if tap else rr for j in range(n)]
+                self.tube(pts, rs, core, parent=g, sides=6)
+                self.tube(pts, [x * 2.8 for x in rs], halo, parent=g, sides=8)
+            o = self.join(g)
+            o.visible_shadow = False
+            objs.append(o)
+        f0, f1 = self.f(t0), max(self.f(t0) + 2, self.f(t1))
+        order = [(f, (n % variants)) for n, f in enumerate(range(f0, f1, flick))]
+        for i, o in enumerate(objs):
+            if f0 > 1:
+                o.scale = (HIDDEN,) * 3
+                o.keyframe_insert("scale", frame=1)
+            on = False
+            for f, w in order + [(f1, -1)]:
+                if (w == i) != on or f == f0:
+                    on = w == i
+                    o.scale = (1,) * 3 if on else (HIDDEN,) * 3
+                    o.keyframe_insert("scale", frame=f)
+            for ax in range(3):
+                for kp in self._fcurve(o, "scale", ax).keyframe_points:
+                    kp.interpolation = "CONSTANT"
+        if grow and f0 > 1:                                         # leader: first variant shoots from p0 to p1
+            o, ng = objs[0], max(1, round(grow * self.fps))
+            for j in range(ng):
+                o.scale = ((j + 1) / (ng + 1),) * 3
+                o.keyframe_insert("scale", frame=f0 + j)
+            o.scale = (1,) * 3
+            o.keyframe_insert("scale", frame=f0 + ng)
+            for ax in range(3):
+                for kp in self._fcurve(o, "scale", ax).keyframe_points:
+                    kp.interpolation = "CONSTANT"
+        if energy:
+            d = bpy.data.lights.new("bolt", "POINT")
+            d.color, d.shadow_soft_size, d.use_shadow = hex_rgb("#CFE0FF"), 0.5, False
+            lo = bpy.data.objects.new("bolt", d)
+            lo.location = b + (a - b).normalized() * min(3.0, ln * 0.3)
+            bpy.context.scene.collection.objects.link(lo)
+            keys = [(f0 - 1, 0)] if f0 > 1 else []
+            keys += [(f, energy * (1.0 if n == 0 else rnd.uniform(0.35, 0.8))) for n, f in enumerate(range(f0, f1, 2))] + [(f1, energy * 0.15), (f1 + 5, 0)]
+            for f, e in keys:
+                d.energy = e
+                d.keyframe_insert("energy", frame=f)
+        if sfx:
+            self.sfx("thunder" if ln > 6 else "zap", t0, 3 if ln > 6 else -4)
+        self._event(t0, "bolt")
+        return objs
 
     def counter(self, t0, t1, v0, v1, decimals=0, unit="", prefix="", ease="out", screen=None, **text_kw):
         """3D number counting v0 -> v1 between t0 and t1 (German format). Returns the text object.
@@ -766,11 +1218,15 @@ class Kit:
         o.parent = root
         o.visible_shadow = False
         bpy.context.view_layer.update()
-        dims = o.dimensions
+        # measure the real glyph mesh: o.dimensions can be stale here (~30% too small)
+        ev = o.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        xs = [vt.co.x for vt in ev.to_mesh().vertices]
+        ev.to_mesh_clear()
+        width = max(xs) - min(xs)
         lines = body.count("\n") + 1
         s = height * self._hud_h / 0.72
-        if dims.x * s > max_width * self._hud_w:
-            s = max_width * self._hud_w / dims.x
+        if width * s > max_width * self._hud_w:
+            s = max_width * self._hud_w / width
         o.scale = (s, s, s)
         o.location = (x * self._hud_w, y * self._hud_h, 0)
         if anim == "none":
@@ -782,7 +1238,7 @@ class Kit:
         elif anim == "pop":
             self.pop(o, t0, sfx="pop" if sfx == "auto" else sfx)
         if t1 is not None:
-            self.vanish(o, t1, dur=0.15)
+            self.vanish(o, max(t0 + 0.4, t1 - 0.15), dur=0.13)   # gone by t1: never bleeds into the next shot
         self._event(t0, "title")
         return o
 

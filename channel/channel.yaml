@@ -1,9 +1,9 @@
 # Channel-wide defaults (per-video overrides in script.yaml)
 voice:
-  engine: chatterbox       # piper | chatterbox (see docs/voice.md)
+  engine: piper            # channel voice | chatterbox (see docs/voice.md)
   piper_model: de_DE-thorsten-high
   length_scale: 0.92       # <1 = faster speech
-  speed: 1.2               # post tempo (atempo); chatterbox speaks slowly -> 1.2
+  speed: 1.05              # post tempo (atempo); chatterbox speaks slowly -> use 1.2 with it
   # chatterbox only:
   exaggeration: 0.5
   cfg: 0.5

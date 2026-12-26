@@ -1,44 +1,46 @@
-# Hooks — every video, no exceptions
+# Hook, story and call-to-action rules (every video)
 
-Viewers decide in **under 1 second** whether to swipe. The hook is three things at once, all at frame 0:
-1. **Visual hook:** frame 0 is already MOVING and shows something strange, huge or contradictory (3D). Never fade in from an empty set. Never open on a logo or a title card.
-2. **Spoken hook:** ≤ 14 words, ≤ 3.5 s (enforced by `./sk check`). It starts at 0.0 s with no "Hallo", no "Wusstest du…" warm-up.
-3. **Text hook:** a 3D headline (2–5 words, `k.slam`) that works **without sound**.
+`[auto]` = `./sk check` tests it. Everything else is your judgment while writing.
 
-The hook opens a loop (a question in the viewer's head) that the video only closes at the payoff. Do not resolve it in the first 50%.
+## 1. Hook (0–3.5 s)
+Viewers decide in about a second whether to swipe. All three parts start at frame 0:
+- **Picture:** already moving, something strange, huge or contradictory. No fade-in, logo or empty set.
+- **Voice:** ≤ 14 words and ≤ 3.5 s `[auto]`. No "Hallo", no "Wusstest du…".
+- **Headline:** `k.title` (default `anim="slam"`), 2–5 words, understandable without sound.
 
-## Hook types (use the `hook_type:` label so analytics can compare them)
-| hook_type | pattern (German) | example |
+**For the first 4 s something big and clear fills the frame.** The subject may shrink, sink or fly off only if something else takes over
+the frame at the same time (e.g. the ground rushing closer while the hero falls away). Never leave an empty landscape behind.
+
+## 2. Story
+1. **One open question** carries the video, and only the payoff answers it. A myth hook may say "Falsch": then the open question is *why*.
+2. **Story or journey, not a lecture.** Someone is in danger, something keeps getting bigger, or a decision has to be made. Reframe "how X works" ideas that way.
+3. **First surprise by second 8** `[auto]`: a new fact or twist with a new image, in the segment with id `surprise`. No background info before it.
+4. **Every sentence raises the stakes** or changes the situation. Otherwise cut it.
+5. **Re-hook in the middle:** a second twist or a new set, right before or after the subscribe line.
+6. **Payoff**, then straight into the **loop line** `[auto: segment id loop]`. The last line flows back into the first ("…Außer mit diesem Bleistift." → "Mit diesem Bleistift ziehst du…").
+
+**Title:** names the mystery and never the answer; not a copy of the hook; the video keeps its promise.
+Bad: "Honig verdirbt nie, weil er kaum Wasser enthält". Good: "Das älteste Essen, das noch schmeckt".
+
+**Length:** 20–35 s, as short as the story allows (`./sk check` warns above 40 s `[auto]`).
+
+## 3. Subscribe line
+One line in the segment with id `cta`, at ~40–60% of the video (`./sk check` warns outside 35–65% `[auto]`), while the question is still open.
+- One sentence, ≤ 8 words, tied to the story: "Abonnier, bevor der Bleistift leer ist." Fallback: "Abonnier, wenn du das noch nicht wusstest."
+- The shot stays in the story's set (e.g. the hero points at the camera). Optional small `k.title("ABONNIEREN")`, no fake buttons.
+- Never a share line ("Schick das jemandem, der…"): viewers leave as soon as it starts.
+
+## 4. In script.yaml
+Note as comments at the top: the open question, 3 hook variants (mark the pick) and 2 subscribe variants.
+
+## Hook types (`hook_type:` label, so analytics can compare them)
+| hook_type | pattern | example |
 |---|---|---|
-| `contradiction` | Common belief → "falsch" | "Goldfische vergessen alles nach drei Sekunden? Falsch." |
-| `impossible-visual` | Show the absurd result first | "Mit diesem Bleistift ziehst du eine 50 Kilometer lange Linie." |
-| `question` | Specific, concrete why/how question | "Warum verdirbt Honig *nie*?" |
-| `number-shock` | One precise, surprising number | "In deinem Körper sind {37.000.000.000.000|37 Billionen} Zellen." |
-| `challenge` | Viewer is challenged | "99 % lösen das falsch. Du auch?" |
-| `stakes` | Consequence for the viewer | "Dieser Fehler macht deinen Handy-Akku kaputt." |
-| `wrong-answer` | Show an obviously wrong / intuitive answer, then break it | "Nein, im Kamelhöcker ist *kein* Wasser." |
-| `story-cold-open` | Drop into the middle of a moment | "1962. Ein Komma kostet die NASA 18 Millionen Dollar." |
-
-## Rules
-- Concrete beats abstract: "ein Bleistift" beats "eine Menge Graphit".
-- Promise a payoff the video actually delivers (no clickbait lie, because retention punishes it).
-- The title (meta.title) ≠ a copy of the hook; it complements it.
-- **Loop ending:** the last line should flow back grammatically or visually into the first line (e.g. "…Außer mit diesem Bleistift." → "Mit diesem Bleistift ziehst du…"). Rewatches are a strong signal.
-- Re-hook at ~40% of the video ("Aber es wird noch seltsamer…" or a visual twist) to stop the mid-video swipe.
-
-## Share / subscribe call-to-action
-Shares are the strongest signal for Shorts. So most videos get **one** short, *relatable* share line, but only where it fits naturally.
-- **Relatable, not generic.** Not "Teile das Video!", but name a specific person the viewer instantly thinks of, tied to the topic:
-  - "Schick das dem Freund, der immer alles vergisst." (Goldfisch)
-  - "Schick das jemandem, der immer sagt: Mathe braucht man nie." (Mathe)
-  - "Schick das der Person, die immer zu spät kommt." (Zeit/Physik)
-  - "Schick das an jemanden, der das garantiert noch nicht wusste." (fallback, the weakest)
-  The best ones tease a friend ("…der dich an X erinnert", "…der immer Y behauptet"): people share to make a point or a joke.
-- **Placement:** right after the payoff, typically as the start of the loop segment, so the loop line still flows into the hook
-  (e.g. "Schick das dem, der immer alles vergisst. Denn: …" → "Goldfische vergessen…"). Never in the hook, never before the payoff.
-- **Short:** one sentence, ≤ 10 words, ≤ ~2.5 s extra. If it would break the flow, drag the ending out or feel forced → **leave it out** (`cta: none`).
-- **Visual:** the CTA shot still moves (e.g. the character points at the camera / turns to a friend). Optional small `k.title` ("SCHICK'S WEITER"), no fake UI buttons.
-- **Subscribe** only rarely (series, "Teil 2"), max every ~3rd video, never together with a share line in the same video.
-- Label it in script.yaml: `cta: share | subscribe | none`, so analytics can compare shares with vs. without a CTA.
-- Write 2–3 CTA variants next to the hook variants (comment in script.yaml) and pick the most relatable one.
-- Write 3 hook variants for each video, pick the strongest, and note the others in a comment in script.yaml.
+| `contradiction` | common belief → "falsch" | "Goldfische vergessen alles nach drei Sekunden? Falsch." |
+| `impossible-visual` | show the absurd result first | "Mit diesem Bleistift ziehst du eine 50 Kilometer lange Linie." |
+| `question` | concrete why/how question | "Warum verdirbt Honig *nie*?" |
+| `number-shock` | one surprising number, shown as a thing | "In deinem Körper sind {37.000.000.000.000|37 Billionen} Zellen." |
+| `challenge` | challenge the viewer | "99 % lösen das falsch. Du auch?" |
+| `stakes` | consequence for the viewer | "Dieser Fehler macht deinen Handy-Akku kaputt." |
+| `wrong-answer` | break the intuitive answer | "Nein, im Kamelhöcker ist *kein* Wasser." |
+| `story-cold-open` | drop into the middle of a moment | "1962. Ein Komma kostet die NASA 18 Millionen Dollar." |

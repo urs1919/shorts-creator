@@ -18,8 +18,8 @@ scene.py ─────► Blender (EEVEE, stylized looks) ──► frames
 
 - **`script.yaml`**: one German sentence per segment, plus the hook, sources and labels
 - **`scene.py`**: a `build(k)` function that uses the 3D kit (`docs/kit-api.md`) to place models, move the camera and show titles
-- **Models** are procedural generators in `models3d/generators/`. They take colors from the palette, so they restyle with each look (toon, clay, lowpoly, neon).
-- **Voice** runs fully offline. Chatterbox Multilingual clones the CC0 Thorsten voice, and Piper is a fast fallback.
+- **Models** are procedural generators in `models3d/generators/`. They take colors from the palette, so they restyle with each look (studio, toon, clay, lowpoly, neon).
+- **Voice** runs fully offline. Piper is the fast default. Chatterbox Multilingual (optional) clones the CC0 Thorsten voice and sounds more natural, but is slow without a GPU.
 
 ## Quick start with Claude Code
 
@@ -57,7 +57,7 @@ tts/chatterbox/.venv/bin/pip install chatterbox-tts==0.1.7
 ```
 
 If `python3.12` isn't found, install it first (e.g. `brew install python@3.12`, or `pyenv install 3.12`).
-Without Chatterbox the toolkit uses the Piper voice automatically.
+The toolkit uses the Piper voice by default. To use Chatterbox, set `engine: chatterbox` and `speed: 1.2` in `channel/channel.yaml`.
 
 ## Setup on Windows with an NVIDIA RTX card
 
@@ -116,7 +116,7 @@ Check that everything works with a test video:
 
 ```bash
 ./sk new test        # creates videos/001-test from the template
-./sk preview 1       # Blender renders 8 stills -> videos/001-test/build/sheet.jpg
+./sk preview 1       # Blender renders 10 stills -> videos/001-test/build/sheet.jpg
 ```
 
 Fill in the `say:` lines in `videos/001-test/script.yaml` first, or the preview has no narration.
@@ -135,7 +135,7 @@ Put royalty-free tracks in `assets/music/` (see its README). For YouTube analyti
 ```bash
 ./sk new honey-never-spoils  # creates videos/NNN-honey-never-spoils from the template
 ./sk voice 3              # synthesize narration (cached per sentence)
-./sk preview 3            # 8 stills -> videos/003-*/build/sheet.jpg (~1 min)
+./sk preview 3            # 10 stills -> videos/003-*/build/sheet.jpg (~1 min)
 ./sk build 3 --draft      # quick low-res video to check motion
 ./sk build 3              # final render -> ready/003-*.mp4 + .txt
 ./sk publish 3 <url>      # log the upload

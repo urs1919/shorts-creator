@@ -11,7 +11,7 @@ PALETTE = {
 # backdrop colors to rotate through for pattern interrupts
 BACKDROPS = ["#3A86FF", "#FF4D4D", "#FFD23F", "#2EC4B6", "#8338EC", "#FF8C42"]
 
-DEFAULT_LOOK = "toon"
+DEFAULT_LOOK = "studio"      # the channel style: keep it for every new video
 
 # --- Pacing (checked by the Blender kit) --------------------------------------
 # 1.5 s cuts felt too hectic: calmer, but never static

@@ -2,8 +2,8 @@
 
 | engine | quality | speed (M1) | use |
 |---|---|---|---|
-| `piper` (de_DE-thorsten-high) | clear, slightly robotic | ~instant | fallback / quick tests |
-| `chatterbox` (Resemble AI Multilingual, MIT, clones the CC0 Thorsten voice) | more natural and expressive | ~15× real time (a 30 s Short takes ~8 min), 5 GB RAM | **default** (sounds clearly better), speed 1.2 |
+| `piper` (de_DE-thorsten-high) | clear, slightly robotic | ~instant | **default**, the channel voice, speed 1.05 |
+| `chatterbox` (Resemble AI Multilingual, MIT, clones the CC0 Thorsten voice) | more natural and expressive | ~15× real time at best (a 30 s Short takes ~8 min), 5 GB RAM; on the 8 GB Mac it has taken over an hour per sentence | optional, only if the user asks, speed 1.2 |
 
 Compare them: `tts/samples/piper_thorsten.wav` vs `tts/samples/chatterbox_thorsten.wav`.
 

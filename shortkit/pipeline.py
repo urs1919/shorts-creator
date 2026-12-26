@@ -51,14 +51,28 @@ def check(video_dir: Path, after_voice=False) -> list[str]:
         p.append("! meta.title missing")
     elif len(meta["title"]) > 70:
         p.append(f"~ title is {len(meta['title'])} chars (aim <= 60)")
+    if not meta.get("hashtags"):
+        p.append("! meta.hashtags missing (they go in the title and the description)")
+    elif meta.get("title"):
+        left = [t for t in meta["hashtags"] if "#" + str(t).lstrip("#").lower() not in upload_title(meta).lower().split()]
+        if left:
+            p.append(f"~ no room in the title (max {TITLE_MAX} chars) for: {', '.join(map(str, left))}. Shorten the title or hashtags")
     if not any(s["id"] == "loop" for s in segs):
         p.append("~ no 'loop' segment: end should flow back into the hook")
+    for i, why in (("surprise", "first real surprise by second 8"), ("cta", "subscribe line in the middle")):
+        if not any(s["id"] == i for s in segs):
+            p.append(f"~ no '{i}' segment: {why} (docs/hooks.md)")
     if after_voice:
         tl = load_timeline(video_dir)
         if tl.segment(segs[0]["id"]).speech_end > 3.5:
             p.append(f"! hook takes {tl.segment(segs[0]['id']).speech_end:.1f}s to say (max 3.5s)")
-        if tl.duration > 60:
-            p.append(f"~ total {tl.duration:.1f}s (sweet spot 25-45s)")
+        ids = {s["id"] for s in segs}
+        if "surprise" in ids and tl.segment("surprise").start > 8:
+            p.append(f"~ surprise starts at {tl.segment('surprise').start:.1f}s (by 8s)")
+        if "cta" in ids and not 0.35 <= tl.segment("cta").start / tl.duration <= 0.65:
+            p.append(f"~ subscribe line at {tl.segment('cta').start / tl.duration:.0%} of the video (aim 40-60%)")
+        if tl.duration > 40:
+            p.append(f"~ total {tl.duration:.1f}s (aim 20-35s)")
     return p
 
 
@@ -86,11 +100,12 @@ def _blender(video_dir: Path, out: Path, mode: str, stills=None, look=None):
 
 
 def sheet_times(dur, n_extra=5):
-    return [0.05, 0.8, 2.0] + [2.0 + (dur - 2.5) * (i + 1) / n_extra for i in range(n_extra)]
+    """10 frames, dense in the opening (where most viewers are lost)."""
+    return [0.05, 1.0, 2.5, 4.0, 6.5] + [6.5 + (dur - 7.0) * (i + 1) / n_extra for i in range(n_extra)]
 
 
 def preview(video_dir: Path, look=None, times=None) -> Path:
-    """Render only the 8 contact-sheet frames (fast, half res) -> build/sheet.jpg."""
+    """Render only the 10 contact-sheet frames (fast, half res) -> build/sheet.jpg."""
     tl = load_timeline(video_dir)
     out = video_dir / "build" / "stills"
     if out.exists():
@@ -187,13 +202,27 @@ def assemble(video_dir: Path, draft=False):
     return out
 
 
+TITLE_MAX = 100     # YouTube's hard limit
+
+
+def upload_title(meta: dict) -> str:
+    """Title + hashtags (channel rule: hashtags go in the title AND the description).
+    Adds them in order, skipping any that would exceed YouTube's 100 characters."""
+    title = (meta.get("title") or "").strip()
+    for t in meta.get("hashtags") or []:
+        tag = "#" + str(t).lstrip("#")
+        if tag.lower() not in title.lower().split() and len(title) + 1 + len(tag) <= TITLE_MAX:
+            title += " " + tag
+    return title
+
+
 def write_upload(video_dir: Path):
     sc = load_script(video_dir)
     m = sc.get("meta") or {}
     tags = m.get("hashtags", [])
     foot = ROOT / "channel" / "upload_footer.txt"
     desc = m.get("description", "").strip() + ("\n\n" + foot.read_text().strip() if foot.exists() else "")
-    txt = (f"TITLE:\n{m.get('title', '')}\n\nDESCRIPTION:\n{desc}\n\n"
+    txt = (f"TITLE:\n{upload_title(m)}\n\nDESCRIPTION:\n{desc}\n\n"
            f"{' '.join('#' + t.lstrip('#') for t in tags)}\n\nTAGS:\n{', '.join(m.get('tags', []))}\n\n"
            f"AI DISCLOSURE (Studio > Details > 'Altered or synthetic content'): YES (synthetic voice)\n")
     (video_dir / "upload.txt").write_text(txt)
@@ -205,14 +234,14 @@ def write_upload(video_dir: Path):
 # ---------------------------------------------------------------- contact sheet
 def _tile(video_dir: Path, frames: list, name="sheet.jpg") -> Path:
     tw, th = 270, 480
-    img = Image.new("RGB", (tw * 4, th * 2), "white")
+    img = Image.new("RGB", (tw * 5, th * 2), "white")
     font = ImageFont.truetype(str(FONTS / "SKMono.ttf"), 22)
-    for i, (t, im) in enumerate(frames[:8]):
+    for i, (t, im) in enumerate(frames[:10]):
         im = im.convert("RGB").resize((tw, th))
         d = ImageDraw.Draw(im)
         d.rectangle([0, 0, 80, 28], fill="black")
         d.text((5, 2), f"{t:.1f}s", fill="white", font=font)
-        img.paste(im, ((i % 4) * tw, (i // 4) * th))
+        img.paste(im, ((i % 5) * tw, (i // 5) * th))
     out = video_dir / "build" / name
     img.save(out, quality=80)
     return out

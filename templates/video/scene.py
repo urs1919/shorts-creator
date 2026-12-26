@@ -8,7 +8,7 @@ def v(o, x=0, y=0, z=0):
 
 def build(k):
     T = k.t
-    s1, _ = k.seg("s1")
+    s1, _ = k.seg("surprise")
     p0, _ = k.seg("payoff")
     l0, _ = k.seg("loop")
 

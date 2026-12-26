@@ -105,7 +105,7 @@ def _num(x):
 def import_csv(path: str):
     """Map YouTube Studio export columns (EN or DE UI) onto FIELDS."""
     alias = {
-        "youtube_id": ["Content", "Inhalt", "Video"],
+        "youtube_id": ["Content", "Inhalt", "Video", "Videos"],
         "title": ["Video title", "Videotitel"],
         "published": ["Video publish time", "Veröffentlichungszeitpunkt des Videos"],
         "views": ["Views", "Aufrufe"],
@@ -121,7 +121,7 @@ def import_csv(path: str):
     rows = list(csv.DictReader(open(path, encoding="utf-8-sig")))
     out = []
     for r in rows:
-        if (r.get("Content") or r.get("Inhalt") or "").lower() in ("total", "gesamt", "insgesamt"):
+        if (r.get("Content") or r.get("Inhalt") or r.get("Video") or r.get("Videos") or "").lower() in ("total", "gesamt", "insgesamt"):
             continue
         o = {}
         for f, names in alias.items():
@@ -148,6 +148,11 @@ def _write(rows):
     report()
 
 
+def _title_key(title):
+    """Uploaded titles carry hashtags, script titles don't."""
+    return "title:" + re.sub(r"\s*#\S+", "", title).strip().lower()
+
+
 def _local_videos():
     m = {}
     for sy in VIDEOS.glob("*/script.yaml"):
@@ -158,7 +163,7 @@ def _local_videos():
                 "hook_type": sc.get("hook_type", ""), "cta": sc.get("cta", ""), "dur": dur, "title": (sc.get("meta") or {}).get("title", "")}
         if sc.get("youtube_id"):
             m[sc["youtube_id"]] = info
-        m["title:" + info["title"].strip().lower()] = info
+        m[_title_key(info["title"])] = info
     return m
 
 
@@ -168,17 +173,18 @@ def report():
     rows = list(csv.DictReader(open(LATEST)))
     local = _local_videos()
     for r in rows:
-        info = local.get(r["youtube_id"]) or local.get("title:" + r["title"].strip().lower()) or {}
+        info = local.get(r["youtube_id"]) or local.get(_title_key(r["title"])) or {}
         r.update({k: info.get(k, "") for k in ("folder", "topic", "format", "hook_type", "cta", "dur")})
     f = lambda r, k: float(r[k]) if r.get(k) not in ("", None) else 0.0
+    n = lambda r, k: f"{f(r, k):.0f}" if r.get(k) not in ("", None) else "–"   # – = not in the export
     rows.sort(key=lambda r: -f(r, "views"))
     lines = [f"# Analytics report ({dt.date.today()})", "",
              "| # | folder | views | avg% | avg s | dur | subs | likes | shares | topic | format | hook |",
              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for i, r in enumerate(rows, 1):
-        lines.append(f"| {i} | {r['folder'] or r['title'][:28]} | {f(r,'views'):.0f} | {f(r,'avg_view_pct'):.0f} | "
-                     f"{f(r,'avg_view_s'):.0f} | {r['dur']} | {f(r,'subs_gained'):.0f} | {f(r,'likes'):.0f} | "
-                     f"{f(r,'shares'):.0f} | {r['topic']} | {r['format']} | {r['hook_type']} |")
+        lines.append(f"| {i} | {r['folder'] or r['title'][:28]} | {f(r,'views'):.0f} | {n(r,'avg_view_pct')} | "
+                     f"{n(r,'avg_view_s')} | {r['dur']} | {n(r,'subs_gained')} | {n(r,'likes')} | "
+                     f"{n(r,'shares')} | {r['topic']} | {r['format']} | {r['hook_type']} |")
     for dim in ("topic", "format", "hook_type", "cta"):
         g = defaultdict(list)
         for r in rows:

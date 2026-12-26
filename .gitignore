@@ -23,6 +23,7 @@ ready/
 tts/chatterbox/test_out.wav
 models3d/.showcase_names
 models3d/.showcase/
+models3d/showcase_part.jpg
 
 # --- Private channel analytics (raw pulls, CSV exports, reports) ---
 analytics/
@@ -43,6 +44,10 @@ channel/published.csv
 channel/ideas.md
 channel/learnings.md
 channel/description.md
+channel/upload_footer.txt
+
+# --- Local Claude Code settings ---
+.claude/settings.local.json
 
 # --- Your videos (scripts, scenes, upload texts): private, they would link the repo to the channel ---
 videos/*

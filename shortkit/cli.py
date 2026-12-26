@@ -1,6 +1,7 @@
 """./sk <command>  —  see `./sk help`."""
 from __future__ import annotations
 
+import os
 import csv
 import datetime as dt
 import re
@@ -18,14 +19,14 @@ HELP = """usage: ./sk <command> [args]
   list                    all videos + status
   check <vid>             validate script (hook rules etc.)
   voice <vid> [--force]   TTS + word alignment -> build/voice.wav, timings.json
-  preview <vid>           voice + render ONLY the 8 contact-sheet frames -> build/sheet.jpg (~1 min)
+  preview <vid>           voice + render ONLY the 10 contact-sheet frames -> build/sheet.jpg (~1 min)
   looks <vid> [t]         same frame (t s, default 1.0) in every look -> build/looks.jpg
   models [look]           contact sheet of every model in models3d/generators -> models3d/showcase.jpg
   render <vid> [--draft]  blender frames (draft: 540x960 @15fps)
   captions <vid>          caption overlay
   assemble <vid> [--draft]
   build <vid> [--draft]   voice -> render -> captions -> assemble -> sheet  <- normal use
-  sheet <vid>             8-frame contact sheet of the finished video
+  sheet <vid>             10-frame contact sheet of the finished video
   publish <vid> <yt-url|id>   record upload (youtube_id + channel/published.csv)
   stats pull | import <csv> | report
   setup [--force]         fonts, sfx, voice models
@@ -134,6 +135,8 @@ def cmd_models(look=None):
     from . import style as S
     from .config import BLENDER_BIN, BLENDER_DIR, MODELS3D
     names = sorted(p.stem for p in (MODELS3D / "generators").glob("*.py") if not p.stem.startswith("_"))
+    only = [n for n in os.environ.get("SK_MODELS", "").split(",") if n]   # quick check of a few models
+    names = [n for n in names if n in only] if only else names
     out = MODELS3D / ".showcase"
     shutil.rmtree(out, ignore_errors=True)
     n = len(names)
@@ -150,7 +153,7 @@ def cmd_models(look=None):
     sheet = Image.new("RGB", (cols * 216, rows * 384), "white")
     for i, p in enumerate(imgs):
         sheet.paste(Image.open(p).convert("RGB").resize((216, 384)), ((i % cols) * 216, (i // cols) * 384))
-    dst = MODELS3D / "showcase.jpg"
+    dst = MODELS3D / ("showcase_part.jpg" if only else "showcase.jpg")
     sheet.save(dst, quality=85)
     shutil.rmtree(out, ignore_errors=True)
     print(dst.relative_to(VIDEOS.parent))

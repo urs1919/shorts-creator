@@ -15,6 +15,13 @@ Afterwards Claude can run `./sk stats pull` any time. Access is read-only.
 YouTube Studio → Analytics → **Advanced mode** → choose a time range (e.g. "Lifetime"), dimension **Content** → **Export → CSV**.
 Unzip it and run `./sk stats import ~/Downloads/<folder>/Table\ data.csv`, or drop the CSV into `analytics/exports/` and tell Claude.
 
+Useful columns to add with the blue **+** before exporting: average view duration, average % viewed, engaged views, likes, comments, shares.
+
+**Retention curve of one video:** open the video's Analytics → audience retention in Advanced mode → export CSV ("Zuschauerbindung …").
+`Alle.csv` = % still watching per 1 % of the video; `Organische Zugriffe.csv` adds the rank against other videos.
+Values above 100 % are replays. Quick swipes seem to be missing from the curve, so read it together with "viewed vs. swiped away".
+Match drops to the spoken lines (`build/timings.json`) and keep the files in `analytics/exports/`.
+
 ## What Claude gets
 `analytics/report.md`: a compact table per video plus medians grouped by topic, format and hook_type.
 Insights are written to `channel/learnings.md` and feed into the next idea and script choices.

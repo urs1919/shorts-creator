@@ -1,4 +1,5 @@
 """Library showcase: every generator on its own pedestal shot (used by `./sk models`)."""
+import os
 from pathlib import Path
 
 import bpy
@@ -17,6 +18,8 @@ def _bbox(root):
 
 def build(k):
     names = sorted(p.stem for p in GEN.glob("*.py") if not p.stem.startswith("_"))
+    only = [n for n in os.environ.get("SK_MODELS", "").split(",") if n]   # SK_MODELS=a,b: only these
+    names = [n for n in names if n in only] if only else names
     k.stage((0, 0, 0), "cyc", "teal", size=8)
     for i, n in enumerate(names):
         x = (i - len(names) / 2) * 40

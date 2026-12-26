@@ -129,6 +129,15 @@ def sfx(force=False):
                     + np.sin(2 * np.pi * np.cumsum(np.linspace(200, 900, len(t))) / SR) * 0.3) * (t / t[-1]) ** 2
     t = _t(0.03)
     lib["click"] = _lowpass(noise(0.03), 4000) * _env(len(t), 0.0003, 0.004)
+    # thunder: sharp crack, then a long rolling rumble; zap: crackling electric arc
+    n = noise(1.8)
+    t = _t(1.8)
+    roll = 0.55 + 0.45 * np.abs(_lowpass(rng.normal(0, 1, len(n)), 5)) / (np.abs(_lowpass(rng.normal(0, 1, len(n)), 5)).max() + 1e-9)
+    lib["thunder"] = _norm(_lowpass(n, 5200)) * np.exp(-t / 0.045) * 0.8 + _norm(_lowpass(n, np.linspace(900, 130, len(n)))) * roll * np.exp(-t / 0.55)
+    n = noise(0.45)
+    t = _t(0.45)
+    gate = (np.abs(_lowpass(rng.normal(0, 1, len(n)), 90)) > 0.35 * np.std(_lowpass(rng.normal(0, 1, len(n)), 90))).astype(float)
+    lib["zap"] = ((_lowpass(n, 8000) - _lowpass(n, 1500)) * 0.7 + np.sign(np.sin(2 * np.pi * 100 * t)) * 0.25) * (0.25 + 0.75 * gate) * _env(len(t), 0.001, 0.16)
     for name, x in lib.items():
         p = SFX / f"{name}.wav"
         if force or not p.exists():
