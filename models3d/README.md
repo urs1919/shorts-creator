@@ -82,6 +82,15 @@ Call with `k.model(name, loc=, size=, rot=, color=, **params)`.
 | spermwhale | body center | color, belly | sperm whale, nose -Y, ~16 long; pivots `tail` (rot X), `jaw` (rot X), `fin_l/r` |
 | jellyfish | bell rim center | color, core, arms | glowing jellyfish, radius 1, tentacles 3 long; `k.join`, then bake the scale (x, y wide / z flat) = pulse |
 | coral | base | color, kind (branch/tube/fan), seed | coral cluster ~1.2 tall; `k.join` + `k.clone`, `k.orient` it on walls |
+| ricegrain | center | color, sides, rings | polished rice grain, length 1 along X; helper `scatter(places)` merges thousands of grains into one mesh |
+| riceheap | base center | r, h, grain, n, color, base, seed | heap with real grains on the surface, one mesh (scale = grow, `k.clone`); helper `height(d, r, h)` = surface height for half-buried figures; big heaps need n≈14000 |
+| chessboard | floor center | sq, h, dark, light, frame, trim, base | board on a carved block, surface at z=h; helper `square(i, sq, h)` = center of field 1–64 (1 = front left) |
+| king | feet | color, hair, gold | `hero` with robe, fur collar, beard and crown (`Actor(k, model="king")`), ~2.3 tall; extra pivot `crown` (rest loc (0, 0.03, 0.74)) |
+| throne | floor center | color, gold, wood | golden throne facing -Y, seat z=0.66 (seated king: root +0.12, legs rot X −88); one mesh |
+| brandenburggate | ground center | color, shade, green | Brandenburg Gate with quadriga, 10 wide, ~5.2 tall; one mesh |
+| jupiter | center | radius, window, cut, face, storm, res | Jupiter with computed swirling bands + Great Red Spot (lat −22, lon 0 faces -Y; rot x −22 brings it to the front); `window=(lon0, lon1, lat0, lat1)` = sharp close-up patch; `storm=True` = spot that turns (key material `jupiter_storm`, node `storm_rot`); `cut=42` = wedge open, inside with smooth layers, pivot `core`; `face=True` = hidden pivots `eye_l/r`, `lid_l/r`, `smile` (scale 1 = visible) |
+| galileoprobe | body center | color, shell | golden 1990s Jupiter probe, ~2 wide; pivots `lamp`, `dish`; hang it on `parachute` (r=2, h=2.7) at z=1.25 |
+| stormcloud | base center | color, h, r, n, flat, seed | towering billowy cloud, one mesh → `k.clone` for cloud canyons |
 
 Rules for new generators: parts hang off **pivot empties** (never parent detail to a scaled mesh, it gets distorted);
 2–3 palette colors; secondary detail; `k.pattern` for surfaces; check with `./sk models`.

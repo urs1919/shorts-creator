@@ -102,7 +102,10 @@ w.light("SPOT"|"POINT", color, [(t, watt, "constant")], loc, parent, shadow=)   
 w.additive(name, color, strength)                        # see-through light material (lamp beams)
 w.finish()                                               # LAST line of build()
 ```
-For big sets that need no haze use near=200, far=900. `Actor(k, model="diver")` = the hero with a diving helmet.
+For big sets that need no haze use near=200, far=900. `far` must stay below 1500 (radius of the backdrop dome), else the backdrop turns white.
+Works for any thick atmosphere, not only water (e.g. planet clouds, space with near=750, far=1300 and `w.specks(vel=(0,0,0))` as stars).
+An `ease="linear"` mood fades until the NEXT mood: to hold it, repeat it one frame before the next cut.
+Endless fall: keep the figure in frame and `k.bake` clones upwards with `(phase + speed * t) % H`. `Actor(k, model="diver")` = the hero with a diving helmet.
 
 ## Looks (style)
 `look:` in script.yaml (default from `shortkit/style.py` DEFAULT_LOOK = `studio`, the channel style: keep it). Modules are in `blender/looks/`:
@@ -122,3 +125,5 @@ Poses blend toward the NEXT key, even across a cut: repeat the last pose one fra
 
 Constant (`window`-style) scale keys at the same frame as a later `k.bake` on the same object get overwritten: bake first, then window.
 Light mood per set: key `k.sun.data`, the `rim` light and the world strength with constant keys at the cuts.
+`hide_before=True` on a LATER bake of the same object also hides frame 0: leave it out if the object is visible at the start (loop shots).
+Don't call `k._scale()`/`window` after a bake that animates scale or hides: it reads the hidden scale. Use `hide_before`/`hide_after` instead.
